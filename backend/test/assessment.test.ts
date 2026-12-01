@@ -413,6 +413,19 @@ test(
       assert.equal(assessmentQuestions.length, 8);
       assert.equal(eligible.body.eligibility.available, true);
 
+      // La lección reutiliza el mismo resumen de evaluación del curso, sin
+      // ejecutar un intento ni modificar el progreso al consultar navegación.
+      const courseSummary = await requestJson<{ course: { assessment: unknown } }>(
+        `/courses/${courseId}`, { cookie: studentCookie },
+      );
+      const lastLessonSummary = await requestJson<{
+        course: { assessment: unknown };
+        navigation: { nextLessonId: number | null };
+      }>(`/courses/${courseId}/lessons/${lessonIds[lessonIds.length - 1]}`, { cookie: studentCookie });
+      assert.equal(lastLessonSummary.status, 200);
+      assert.deepEqual(lastLessonSummary.body.course.assessment, courseSummary.body.course.assessment);
+      assert.equal(lastLessonSummary.body.navigation.nextLessonId, null);
+
       assert.equal(
         JSON.stringify(assessmentQuestions).includes('isCorrect'),
         false,

@@ -83,6 +83,7 @@ interface StudentCourseResponse {
 }
 
 interface StudentLessonResponse {
+  course: { assessment: unknown };
   lesson: {
     id: number;
     type: 'THEORY' | 'LABORATORY';
@@ -592,6 +593,7 @@ test(
         `/courses/${courseId}/lessons/${laboratoryId}`,
         { cookie: studentCookie },
       );
+      assert.equal(labLesson.body.course.assessment, null);
       assert.equal(labLesson.status, 200);
       assert.equal(labLesson.body.lesson.type, 'LABORATORY');
       assert.ok(!JSON.stringify(labLesson.body.lesson.content).includes('"solution"'));

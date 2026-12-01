@@ -89,6 +89,26 @@ Reglas de seguridad:
 - El backend valida que las respuestas enviadas pertenezcan a la evaluación (máximo 8 respuestas, una por pregunta, opciones válidas).
 - La calificación se calcula en el servidor; nunca se confía en el cliente.
 
+## Resumen en la respuesta de lección (30 de noviembre de 2026)
+
+`GET /api/courses/:courseId/lessons/:lessonId` agrega
+`course.assessment: CourseFinalAssessmentSummary | null` a su respuesta existente.
+`getStudentLesson` copia `learningCourse.assessment`, que `buildLearningState`
+ya calculaba. No se añaden consultas, endpoints, reglas, datos persistidos ni
+migraciones. El resumen no contiene preguntas ni respuestas correctas.
+
+Esta ampliación compatible permite que el nuevo enlace de la última lección
+compruebe si hay evaluación publicada y completa sin otra petición HTTP.
+Se conservan las comprobaciones actuales de curso activo, visibilidad y acceso
+a la lección, así como la elegibilidad definitiva del examen. No se modifican
+calificación, progreso, intentos ni consumo de respuestas.
+
+`assessment.test.ts` compara el resumen de la lección con el del detalle del
+curso; `lesson-learning.test.ts` verifica `null` sin evaluación final. La
+ejecución `pnpm test` aprobó sus 11 pruebas; TypeScript y ambos builds fueron
+correctos. Detalles de navegación y pruebas frontend en
+`../../frontend/docs/COURSE_CATALOG_AND_MODULE_MANAGEMENT.md`.
+
 ## Compleción del curso
 
 Un curso se considera completado solo cuando:
