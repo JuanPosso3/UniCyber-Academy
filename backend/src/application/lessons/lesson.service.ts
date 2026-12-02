@@ -922,6 +922,7 @@ export async function getStudentLesson(
       id: learningCourse.id,
       title: learningCourse.title,
       progress: learningCourse.progress,
+      assessment: learningCourse.assessment,
     },
     module: {
       id: module.id,

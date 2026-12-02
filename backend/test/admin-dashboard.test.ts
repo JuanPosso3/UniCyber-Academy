@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './helpers/recaptcha.js';
 import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.js';
@@ -49,6 +50,7 @@ async function requestJson<T>(
   options: { cookie?: string; method?: string; body?: unknown } = {},
 ): Promise<{ status: number; body: T }> {
   const headers = new Headers();
+  headers.set('x-unicyber-request', '1');
 
   if (options.cookie) {
     headers.set('cookie', options.cookie);
@@ -86,8 +88,8 @@ async function createAndLogin(
 
   const response = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password: TEST_PASSWORD }),
+    headers: { 'content-type': 'application/json', 'x-unicyber-request': '1' },
+    body: JSON.stringify({ email, password: TEST_PASSWORD, recaptchaToken: 'test-recaptcha-token' }),
   });
 
   assert.equal(response.status, 200);
@@ -155,12 +157,23 @@ test(
         {
           cookie: admin.cookie,
           method: 'PATCH',
-          body: { username: `${originalUsername}-editado`, role: 'MENTOR' },
+          body: { username: `${originalUsername}-editado`, role: 'admin' },
         },
       );
       assert.equal(updated.status, 200);
       assert.equal(updated.body.user.username, `${originalUsername}-editado`);
-      assert.equal(updated.body.user.role, 'MENTOR');
+      assert.equal(updated.body.user.role, 'ADMINISTRATIVE');
+      for (const role of ['MENTOR', 'TEACHER', 'VISITOR', 'superadmin']) {
+        const rejected = await requestJson<ApiErrorResponse>(`/admin/users/${student.id}`, {
+          cookie: admin.cookie, method: 'PATCH', body: { role },
+        });
+        assert.equal(rejected.status, 400);
+        assert.equal(rejected.body.error.code, 'INVALID_ROLE');
+      }
+      const demoted = await requestJson<UserResponse>(`/admin/users/${student.id}`, {
+        cookie: admin.cookie, method: 'PATCH', body: { role: 'student' },
+      });
+      assert.equal(demoted.body.user.role, 'STUDENT');
 
       // No se permite cambiar el propio rol.
       const selfRole = await requestJson<ApiErrorResponse>(

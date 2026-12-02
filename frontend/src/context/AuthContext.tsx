@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ApiError } from "../lib/api";
+import { ApiError, SESSION_EXPIRED_EVENT } from "../lib/api";
 import {
   getCurrentUserRequest,
   loginRequest,
@@ -23,7 +23,7 @@ interface AuthContextValue {
   isBootstrapping: boolean;
   isSubmitting: boolean;
   sessionNotice: SessionNotice | null;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (email: string, password: string, recaptchaToken: string) => Promise<AuthUser>;
   logout: (notice?: string) => Promise<void>;
 }
 
@@ -73,9 +73,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setUser(null);
+      setSessionNotice({
+        variant: "error",
+        message: "Tu sesión ha expirado. Inicia sesión nuevamente.",
+      });
+    };
+
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    };
+  }, []);
+
   const login = async (
     email: string,
     password: string,
+    recaptchaToken: string,
   ): Promise<AuthUser> => {
     setIsSubmitting(true);
 
@@ -83,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { user: authenticatedUser } = await loginRequest({
         email,
         password,
+        recaptchaToken,
       });
 
       setUser(authenticatedUser);

@@ -5,6 +5,9 @@
  * experiencia, pero estas reglas son las que protegen la API.
  */
 
+import { hasPasswordComplexity, PASSWORD_REQUIREMENTS } from '../../domain/password-policy.js';
+import { isRecaptchaToken, CAPTCHA_REQUIRED_MESSAGE } from '../../infrastructure/security/recaptcha.js';
+
 export interface RegisterInput {
   firstName: string;
   lastName: string;
@@ -15,6 +18,10 @@ export interface RegisterInput {
 export interface LoginInput {
   email: string;
   password: string;
+}
+
+export interface LoginRequestInput extends LoginInput {
+  recaptchaToken: string;
 }
 
 export type FieldErrors = Record<string, string>;
@@ -85,6 +92,8 @@ export function validateRegister(
   } else if (password.length > MAX_PASSWORD_LENGTH) {
     errors['password'] =
       `La contraseña no puede superar los ${MAX_PASSWORD_LENGTH} caracteres.`;
+  } else if (!hasPasswordComplexity(password)) {
+    errors['password'] = PASSWORD_REQUIREMENTS;
   }
 
   if (Object.keys(errors).length > 0) {
@@ -97,10 +106,11 @@ export function validateRegister(
   };
 }
 
-export function validateLogin(body: unknown): ValidationResult<LoginInput> {
+export function validateLogin(body: unknown): ValidationResult<LoginRequestInput> {
   const raw = asRecord(body);
   const email = readString(raw, 'email').trim().toLowerCase();
   const password = readString(raw, 'password');
+  const recaptchaToken = readString(raw, 'recaptchaToken');
   const errors: FieldErrors = {};
 
   if (!email) {
@@ -116,12 +126,16 @@ export function validateLogin(body: unknown): ValidationResult<LoginInput> {
     errors['password'] = 'Este campo es obligatorio.';
   }
 
+  if (!isRecaptchaToken(recaptchaToken)) {
+    errors['recaptchaToken'] = CAPTCHA_REQUIRED_MESSAGE;
+  }
+
   if (Object.keys(errors).length > 0) {
     return { ok: false, errors };
   }
 
   return {
     ok: true,
-    data: { email, password },
+    data: { email, password, recaptchaToken },
   };
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './helpers/recaptcha.js';
 import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.js';
@@ -82,6 +83,7 @@ interface StudentCourseResponse {
 }
 
 interface StudentLessonResponse {
+  course: { assessment: unknown };
   lesson: {
     id: number;
     type: 'THEORY' | 'LABORATORY';
@@ -124,6 +126,7 @@ async function requestJson<T>(
   } = {},
 ): Promise<{ status: number; body: T }> {
   const headers = new Headers();
+  headers.set('x-unicyber-request', '1');
 
   if (options.cookie) {
     headers.set('cookie', options.cookie);
@@ -151,8 +154,8 @@ async function requestJson<T>(
 async function login(email: string): Promise<string> {
   const response = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password: TEST_PASSWORD }),
+    headers: { 'content-type': 'application/json', 'x-unicyber-request': '1' },
+    body: JSON.stringify({ email, password: TEST_PASSWORD, recaptchaToken: 'test-recaptcha-token' }),
   });
 
   assert.equal(response.status, 200);
@@ -590,6 +593,7 @@ test(
         `/courses/${courseId}/lessons/${laboratoryId}`,
         { cookie: studentCookie },
       );
+      assert.equal(labLesson.body.course.assessment, null);
       assert.equal(labLesson.status, 200);
       assert.equal(labLesson.body.lesson.type, 'LABORATORY');
       assert.ok(!JSON.stringify(labLesson.body.lesson.content).includes('"solution"'));

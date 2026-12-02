@@ -301,6 +301,7 @@ export interface StudentLessonResponse {
     id: number;
     title: string;
     progress: CourseProgressSummary;
+    assessment: CourseFinalAssessmentSummary | null;
   };
   module: {
     id: number;

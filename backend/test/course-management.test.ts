@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './helpers/recaptcha.js';
 import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.js';
@@ -60,6 +61,7 @@ async function requestJson<T>(
   } = {},
 ): Promise<{ status: number; body: T }> {
   const headers = new Headers();
+  headers.set('x-unicyber-request', '1');
 
   if (options.cookie) {
     headers.set('cookie', options.cookie);
@@ -87,8 +89,8 @@ async function requestJson<T>(
 async function login(email: string): Promise<string> {
   const response = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password: TEST_PASSWORD }),
+    headers: { 'content-type': 'application/json', 'x-unicyber-request': '1' },
+    body: JSON.stringify({ email, password: TEST_PASSWORD, recaptchaToken: 'test-recaptcha-token' }),
   });
 
   assert.equal(response.status, 200);
@@ -364,7 +366,12 @@ test(
         'COURSE_ARCHIVED',
       );
 
-      const invalidRestore = await requestJson<ApiErrorResponse>(
+      const blockedModuleRestore = await requestJson<ApiErrorResponse>(
+        `/admin/courses/${courseId}/modules/${firstModule.body.module.id}/status`,
+        { cookie: adminCookie, method: 'PATCH', body: { status: 'ACTIVE' } },
+      );
+      assert.equal(blockedModuleRestore.status, 409);
+      const restored = await requestJson<CourseResponse>(
         `/admin/courses/${courseId}/status`,
         {
           cookie: adminCookie,
@@ -372,11 +379,16 @@ test(
           body: { status: 'ACTIVE' },
         },
       );
-      assert.equal(invalidRestore.status, 409);
-      assert.equal(
-        invalidRestore.body.error.code,
-        'INVALID_STATUS_TRANSITION',
+      assert.equal(restored.status, 200);
+      assert.equal(restored.body.course.status, 'ACTIVE');
+      const restoredModule = await requestJson<ModuleResponse>(
+        `/admin/courses/${courseId}/modules/${firstModule.body.module.id}/status`,
+        { cookie: adminCookie, method: 'PATCH', body: { status: 'ACTIVE' } },
       );
+      assert.equal(restoredModule.status, 200);
+      const visibleAgain = await requestJson<CourseDetailResponse>(`/courses/${courseId}`, { cookie: studentCookie });
+      assert.equal(visibleAgain.body.course.modules.length, 2);
+      assert.ok(visibleAgain.body.course.modules.some(module => module.id === firstModule.body.module.id));
     } finally {
       if (server) {
         await new Promise<void>((resolve) => {

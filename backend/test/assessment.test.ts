@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './helpers/recaptcha.js';
 import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.js';
@@ -83,6 +84,7 @@ async function requestJson<T>(
   } = {},
 ): Promise<{ status: number; body: T }> {
   const headers = new Headers();
+  headers.set('x-unicyber-request', '1');
 
   if (options.cookie) {
     headers.set('cookie', options.cookie);
@@ -107,8 +109,8 @@ async function requestJson<T>(
 async function login(email: string): Promise<string> {
   const response = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password: TEST_PASSWORD }),
+    headers: { 'content-type': 'application/json', 'x-unicyber-request': '1' },
+    body: JSON.stringify({ email, password: TEST_PASSWORD, recaptchaToken: 'test-recaptcha-token' }),
   });
 
   assert.equal(response.status, 200);
@@ -287,6 +289,12 @@ test(
       );
       assert.equal(publishModule.status, 200);
 
+      const catalogStatus = async (cookie: string) => {
+        const response = await requestJson<{ courses: Array<{ id: number; progressStatus: string }> }>('/courses', { cookie });
+        assert.equal(response.status, 200);
+        return response.body.courses.find(course => course.id === courseId)?.progressStatus;
+      };
+      assert.equal(await catalogStatus(studentCookie), 'not_started');
       for (const lessonId of lessonIds) {
         let publishLesson: { status: number; body: unknown } | null = null;
         publishLesson = await requestJson<unknown>(
@@ -390,7 +398,9 @@ test(
           { cookie: studentCookie, method: 'POST' },
         );
         assert.equal(completeLesson!.status, 200);
+        assert.equal(await catalogStatus(studentCookie), 'in_progress');
       }
+      assert.equal(await catalogStatus(adminCookie), 'not_started');
 
       const eligible = await requestJson<StudentAssessmentView>(
         `/courses/${courseId}/assessment`,
@@ -402,6 +412,19 @@ test(
       const assessmentQuestions = eligible.body.assessment!.questions;
       assert.equal(assessmentQuestions.length, 8);
       assert.equal(eligible.body.eligibility.available, true);
+
+      // La lección reutiliza el mismo resumen de evaluación del curso, sin
+      // ejecutar un intento ni modificar el progreso al consultar navegación.
+      const courseSummary = await requestJson<{ course: { assessment: unknown } }>(
+        `/courses/${courseId}`, { cookie: studentCookie },
+      );
+      const lastLessonSummary = await requestJson<{
+        course: { assessment: unknown };
+        navigation: { nextLessonId: number | null };
+      }>(`/courses/${courseId}/lessons/${lessonIds[lessonIds.length - 1]}`, { cookie: studentCookie });
+      assert.equal(lastLessonSummary.status, 200);
+      assert.deepEqual(lastLessonSummary.body.course.assessment, courseSummary.body.course.assessment);
+      assert.equal(lastLessonSummary.body.navigation.nextLessonId, null);
 
       assert.equal(
         JSON.stringify(assessmentQuestions).includes('isCorrect'),
@@ -471,6 +494,8 @@ test(
       assert.equal(passingAttempt.body.results.attempt!.correctAnswers, 8);
       assert.equal(passingAttempt.body.results.attempt!.score, 100);
       assert.equal(passingAttempt.body.results.attempt!.passed, true);
+      assert.equal(await catalogStatus(studentCookie), 'completed');
+      assert.equal(await catalogStatus(adminCookie), 'not_started');
       assert.ok(
         passingAttempt.body.results.questions.every(
           (review) => review.answeredCorrectly && review.explanation !== null,

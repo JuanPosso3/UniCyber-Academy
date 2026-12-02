@@ -62,6 +62,8 @@ la gestión de cursos.
 
 - Consume `GET /api/courses`.
 - Presenta tarjetas con título, descripción y cantidad de módulos publicados.
+- Muestra avance personal: Completado, En progreso o No iniciado; véase
+  `COURSE_PROGRESS_STATUS.md` para fuentes y reglas.
 - Permite buscar por título o descripción en el cliente.
 - Distingue carga, error, catálogo vacío y búsqueda sin coincidencias.
 - No muestra cursos en borrador o archivados; el backend ya los excluye.
@@ -74,6 +76,79 @@ la gestión de cursos.
   al catálogo.
 - No inventa duración, instructor, valoración ni contenido de lecciones.
 
+### Accesos directos de navegación (30 de noviembre de 2026)
+
+Se añadieron únicamente dos acciones, reutilizando `Button` y `navigate`:
+
+- **Iniciar curso**, en `CourseDetailPage.tsx`, al inicio del contenedor de
+  **Progreso del curso**, antes de la barra de progreso y de la subsección
+  **Evaluación final del curso**, fuera de esta última. Se reutiliza el mismo
+  botón, con idénticos props, estilos, handler, destino y comportamiento
+  deshabilitado. Se muestra una sola vez, independientemente de la evaluación,
+  sin alterar **Presentar examen final** ni **Ver resultados**.
+- **Realizar evaluación final**, al final de `LessonPage.tsx`, únicamente cuando
+  la lección actual es la última activa del curso y su evaluación está activa
+  y completa. Se deshabilita mientras falte completar la lección o requisitos
+  de lecciones del curso; no se muestra si falta la evaluación o no está publicada
+  y completa. La página y el backend del examen mantienen su validación definitiva.
+
+`src/lib/course-navigation.ts` contiene la función pura `getCourseLessonBounds`.
+Conserva el orden de la API: módulos por `order` ascendente y lecciones por
+`order` ascendente dentro del módulo. No ordena por ID/fecha, no muta los datos
+ni persiste posiciones. Excluye módulos/lecciones distintos de ACTIVE.
+La primera es la primera lección no bloqueada según `lesson.locked`, como los
+enlaces existentes; la última es la última activa de toda la secuencia, no la
+última desbloqueada. Así no se adelanta el acceso final en lecciones intermedias.
+
+Los destinos siguen siendo `/courses/:courseId/lessons/:lessonId` y
+`/courses/:courseId/assessment`. Se comprueba que los datos cargados correspondan
+al curso/lección actuales antes de habilitar los nuevos accesos. Archivar,
+retirar, insertar o reordenar contenido actualiza los destinos cuando se vuelve
+a consultar la estructura mediante la carga/recarga existente, sin peticiones
+adicionales ni actualización automática en segundo plano.
+
+Sin lecciones elegibles, Iniciar curso queda deshabilitado con la indicación
+«Este curso todavía no tiene lecciones disponibles.». La fila de acciones usa
+`flex-wrap` y separación existentes; el acceso final respeta el layout adaptable
+de la lección. No cambian contenidos, rutas, progreso, notas, intentos, permisos
+ni comportamiento de completado. Los handlers nuevos solo navegan; la
+autocompletación de teoría que ya ocurría al abrir una lección sigue intacta.
+
+La respuesta de lección incorpora `course.assessment` al tipo de
+`src/types/lesson.ts`. El backend reutiliza el resumen ya calculado; no se añadió
+una consulta desde el frontend para averiguar si existe evaluación. La extensión
+compatible se documenta en `../../backend/docs/FINAL_COURSE_ASSESSMENTS.md`.
+
+#### Verificación ejecutada
+
+- `frontend/test/course-navigation.test.tsx`: **55 pruebas** de límites ordenados
+  y ambos componentes. Incluyen módulos múltiples, borradores/archivados,
+  retirada de elementos del resultado, inserción, reordenamiento, cursos vacíos,
+  bloqueos, evaluación no disponible, ausencia de duplicados, destinos por curso,
+  posición antes del examen y ausencia de nuevas llamadas académicas al pulsar.
+- `pnpm --filter unicyber-web test`: **69 pruebas aprobadas** en total.
+- `pnpm test`: **11 pruebas del backend aprobadas**, incluidos lecciones,
+  evaluación, progreso, permisos, archivado y administración existentes. Se añadió
+  comprobación del resumen nullable en lección y su igualdad con el del curso.
+- `pnpm typecheck:all` y `pnpm build:all`: correctos en frontend/backend.
+- `git diff --check`: sin errores, solo avisos de normalización LF/CRLF.
+- Navegador con build de producción y API ficticia local, sin escrituras:
+  detalle y última lección a **360, 768 y 1366 px**, sin desbordamiento horizontal;
+  un solo acceso nuevo por pantalla; Iniciar curso al inicio del progreso,
+  fuera de la subsección de evaluación y antes de ella.
+  Se inspeccionó una captura del detalle. No acredita despliegue de producción.
+- ESLint no ejecutado: los paquetes no tienen configuración/script de lint.
+
+No se agregaron dependencias, modelos, migraciones, endpoints ni servicios.
+
+Para la reubicación visual se repitieron `pnpm --filter unicyber-web typecheck`,
+`pnpm --filter unicyber-web test` (69 aprobadas) y
+`pnpm --filter unicyber-web build`, todos correctos. Las pruebas comprueban el
+botón único al inicio del progreso, fuera de la evaluación, con estilos y
+navegación conservados. En navegador con API local simulada se verificó la
+nueva ubicación a 360, 768 y 1366 px sin desbordamiento y con dimensiones
+idénticas entre esos anchos. No se modificaron backend ni reglas de navegación.
+
 ### Gestión de cursos
 
 - Consume `GET /api/admin/courses`.
@@ -84,8 +159,8 @@ la gestión de cursos.
 - “Publicar” ejecuta `PATCH /api/admin/courses/:id/status` con `ACTIVE`.
 - “Archivar” abre un diálogo de confirmación y ejecuta el mismo endpoint con
   `ARCHIVED`.
-- Los cursos archivados permanecen visibles para administración, sin acción de
-  restauración.
+- Los cursos archivados ofrecen Reactivar curso; se reutiliza el endpoint de
+  estado con ACTIVE. Véase `ARCHIVED_CONTENT_REACTIVATION.md`.
 - No existe botón de eliminación.
 
 ### Formularios de curso
@@ -107,6 +182,7 @@ la gestión de cursos.
 - El reordenamiento usa `PATCH .../order` con `up` o `down`.
 - Los controles de borde se deshabilitan en el primer/último módulo.
 - “Archivar” abre un diálogo de confirmación.
+- “Reactivar módulo” vuelve a ACTIVE si el curso no está archivado.
 - Si el curso está archivado, se muestra una advertencia y se deshabilitan las
   acciones de módulos, en línea con la validación del backend.
 

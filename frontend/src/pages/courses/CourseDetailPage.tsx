@@ -17,6 +17,7 @@ import { Card } from "../../components/ui/Card";
 import { StatePanel } from "../../components/ui/StatePanel";
 import { ProgressBar } from "../../components/lessons/ProgressBar";
 import { ApiError } from "../../lib/api";
+import { getCourseLessonBounds } from "../../lib/course-navigation";
 import { getAvailableCourseRequest } from "../../services/courses";
 import type { LearningCourse, LearningLesson } from "../../types/lesson";
 import type { NavigateFn } from "../../types/navigation";
@@ -78,6 +79,24 @@ export function CourseDetailPage({
       active = false;
     };
   }, [courseId, reloadKey]);
+
+  const firstLesson = course?.id === courseId
+    ? getCourseLessonBounds(course.modules).firstLesson
+    : null;
+  const startCourseButton = (
+    <Button
+      type="button"
+      variant="primary"
+      size="sm"
+      disabled={!firstLesson}
+      title={!firstLesson ? "Este curso todavía no tiene lecciones disponibles." : undefined}
+      onClick={() => {
+        if (firstLesson) navigate(`/courses/${courseId}/lessons/${firstLesson.id}`);
+      }}
+    >
+      <PlayCircle size={14} /> Iniciar curso
+    </Button>
+  );
 
   return (
     <AuthenticatedLayout
@@ -154,6 +173,7 @@ export function CourseDetailPage({
               </div>
 
               <div className="mt-5 rounded-2xl border border-border bg-white/[0.03] p-4">
+                <div className="mb-3">{startCourseButton}</div>
                 <ProgressBar value={course.progress.percentage} />
                 <p className="mt-2 text-xs text-muted-foreground">
                   {course.progress.completedLessons} de{" "}
@@ -202,7 +222,7 @@ export function CourseDetailPage({
                       <p className="mt-1 text-xs text-muted-foreground">
                         Aún no has presentado el examen final.
                       </p>
-                      <div className="mt-3">
+                      <div className="mt-3 flex flex-wrap gap-2">
                         <Button
                           type="button"
                           variant="primary"

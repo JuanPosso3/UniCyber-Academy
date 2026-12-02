@@ -18,6 +18,7 @@ import { TheoryRenderer } from "../../components/lessons/TheoryRenderer";
 import { LaboratoryRenderer } from "../../components/lessons/lab/LaboratoryRenderer";
 import { isLabContent, isTheoryContent } from "../../lib/lab";
 import { ApiError } from "../../lib/api";
+import { getCourseLessonBounds } from "../../lib/course-navigation";
 import {
   completeTheoryLessonRequest,
   getStudentLessonRequest,
@@ -124,6 +125,10 @@ export function LessonPage({ courseId, lessonId, navigate }: LessonPageProps) {
       navigate(`/courses/${courseId}/lessons/${targetId}`);
     }
   };
+
+  const isLastLesson = data?.course.id === courseId &&
+    data.lesson.id === lessonId && !data.lesson.locked &&
+    getCourseLessonBounds(data.modules).lastLesson?.id === lessonId;
 
   return (
     <AuthenticatedLayout
@@ -336,6 +341,21 @@ export function LessonPage({ courseId, lessonId, navigate }: LessonPageProps) {
                     )}
                 </div>
               </Card>
+              {isLastLesson && data.course.assessment?.status === "ACTIVE" && data.course.assessment.complete && (
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={!data.lesson.completed || data.course.progress.completedLessons < data.course.progress.totalLessons}
+                    title={!data.lesson.completed || data.course.progress.completedLessons < data.course.progress.totalLessons
+                      ? "Completa todas las lecciones del curso para acceder a la evaluación final."
+                      : undefined}
+                    onClick={() => navigate(`/courses/${courseId}/assessment`)}
+                  >
+                    Realizar evaluación final <ArrowRight size={15} />
+                  </Button>
+                </div>
+              )}
             </main>
 
             <LessonSidebar
